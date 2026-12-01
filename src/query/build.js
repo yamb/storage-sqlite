@@ -1,7 +1,16 @@
 import { z } from 'zod';
 
 import { QueryValidationError } from '#core/errors';
-import { encodeInstant, InstantSchema, OptionsSchema, QuerySchema, UriSchema } from '#core/schemas';
+import {
+  encodeInstant,
+  FieldsSchema,
+  InstantSchema,
+  OptionsSchema,
+  QuerySchema,
+  UriSchema
+} from '#core/schemas';
+
+import { storable } from '../storage/methods/key.js';
 
 const FilterSchema = QuerySchema.extend({
   cursor: z.strictObject({ publishedAt: InstantSchema, uri: UriSchema }).optional()
@@ -66,6 +75,22 @@ function buildWhere(input, descending, defaults) {
     bindings.push(JSON.stringify(query.tags));
   }
 
+  if (query.any !== undefined) {
+    where.push(`EXISTS (
+      SELECT 1 FROM json_each(?) AS wanted
+      JOIN json_each(tags_json) AS stored
+        ON stored.value = wanted.value AND stored.type = wanted.type
+    )`);
+    bindings.push(JSON.stringify(query.any));
+  }
+
+  if (query.ids !== undefined) {
+    const ids = query.ids.filter((id) => storable(id, 'id'));
+
+    where.push(`id IN (${ids.map(() => '?').join(', ')})`);
+    bindings.push(...ids);
+  }
+
   if (query.before !== undefined) {
     where.push('publishedAt < ?');
     bindings.push(encodeInstant(query.before));
@@ -92,7 +117,11 @@ function buildWhere(input, descending, defaults) {
   };
 }
 
-export function buildQuery(query, options, defaults = {}) {
+export function buildSelect(query, fields, options, defaults) {
+  return buildQuery(query, options, defaults, parse(FieldsSchema, fields, 'fields').join(', '));
+}
+
+export function buildQuery(query, options, defaults = {}, columns = 'raw_json') {
   const { order = '-publishedAt', limit, offset } = parse(OptionsSchema, options, 'options');
   const descending = order.startsWith('-');
   const field = descending ? order.slice(1) : order;
@@ -106,7 +135,7 @@ export function buildQuery(query, options, defaults = {}) {
   }
 
   return {
-    sql: `SELECT raw_json FROM posts ${whereSql} ORDER BY ${field} ${direction}, uri ${direction} ${pageSql}`.trim(),
+    sql: `SELECT ${columns} FROM posts ${whereSql} ORDER BY ${field} ${direction}, uri ${direction} ${pageSql}`.trim(),
     bindings
   };
 }

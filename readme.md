@@ -8,7 +8,7 @@ For GitHub Packages, route the `@yamb` scope to `https://npm.pkg.github.com` and
 
 ## Quick start
 
-Requires Node.js 26.13 or later, `yamb` 1.1.0 or later and an existing SQLite file with the [required posts structure](#configuration-and-structure).
+Requires Node.js 26.13 or later, `yamb` 1.2.0 or later and an existing SQLite file with the [required posts structure](#configuration-and-structure).
 
 ```bash
 pnpm add yamb yamb-storage-sqlite
@@ -68,7 +68,7 @@ A save without an `id` inserts a row with a `randomUUIDv7()` ID; any other `id`,
 
 Core stores a version string as the top-level `version` key of `raw_json`. When core supplies an expected version, each update, removal and fence is a single `UPDATE` or `DELETE` whose `WHERE` clause also requires `json_extract(raw_json, '$.version') IS ?`, so the comparison and the write are atomic across connections; `null` matches a row without a version. A fence sets only that key with `json_set` in the same statement, without reading the row first. A statement that changes nothing is followed by an ID lookup that reports `YAMB_POST_CONFLICT` for an existing row and `YAMB_POST_NOT_FOUND` otherwise.
 
-Queries and selections are validated with core's query schemas, so unknown keys fail. Date bounds and cursors accept instants or ISO strings and are compared as fixed-precision UTC strings. Option comparisons use exact JSON scalar types. Missing fields match fixed defaults supplied by core on open. `find(id)` looks up a post by ID and `fetch(uri)` looks it up by current URI. Core refreshes its lookup maps from the `[id, uri]` pairs yielded by `entries()`.
+Queries and selections are validated with core's query schemas, so unknown keys fail. Date bounds and cursors accept instants or ISO strings and are compared as fixed-precision UTC strings. Option comparisons use exact JSON scalar types. Missing fields match fixed defaults supplied by core on open. `find(id)` looks up a post by ID and `fetch(uri)` looks it up by current URI. `select()` returns only the requested flat columns, omitting `NULL`. Core refreshes its lookup maps from the `[id, uri]` pairs yielded by `entries()`.
 
 ### Ownership and cancellation
 
